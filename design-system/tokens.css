@@ -1,0 +1,422 @@
+/* ==========================================================================
+   VidyaVerse Design System — Tokens & Tactile Science Lab Theme
+   Aesthetic: "Tactile Science Lab & Modern Illustrated Field Guide"
+   Strictly warm ivory/paper, marigold orange, botanical emerald, charcoal ink.
+   ========================================================================== */
+
+:root {
+  /* 2D Canvas & Surfaces */
+  --bg-canvas: #FAF7F2;           /* Warm Ivory / Soft Paper */
+  --bg-surface: #FFFFFF;          /* Crisp Chalk White */
+  --bg-surface-warm: #F5EFE6;     /* Warm Sand / Inset Paper */
+  --bg-surface-tint: #FFF7ED;     /* Soft Marigold Wash */
+
+  /* Brand & Educational Accents */
+  --accent-primary: #F97316;      /* Vibrant Marigold / Tangerine */
+  --accent-primary-hover: #EA580C;
+  --accent-primary-shadow: #C2410C;
+
+  --accent-emerald: #15803D;      /* Botanical Forest Emerald */
+  --accent-emerald-bright: #16A34A;
+  --accent-emerald-bg: #DCFCE7;
+  --accent-emerald-shadow: #166534;
+
+  --accent-amber: #EAB308;        /* Warm Sunny Amber (XP / Stars) */
+  --accent-amber-bg: #FEF9C3;
+  --accent-amber-ink: #854D0E;
+
+  --accent-coral: #DC2626;        /* Terracotta Coral (Anatomy / Alerts) */
+  --accent-coral-bg: #FEE2E2;
+  --accent-coral-shadow: #991B1B;
+
+  --accent-ochre: #B45309;        /* Warm Ochre / Physics Brass */
+  --accent-ochre-bg: #FEF3C7;
+
+  /* Typography Ink */
+  --ink-primary: #1C1917;         /* Deep Charcoal Ink */
+  --ink-secondary: #44403C;       /* Warm Slate Stone */
+  --ink-muted: #78716C;           /* Muted Pebble */
+  --ink-on-accent: #FFFFFF;
+
+  /* Borders & Tactile Elevation */
+  --border-tactile: #E7E5E4;
+  --border-strong: #D6D3D1;
+  --shadow-card: 0 4px 0 #D6D3D1;
+  --shadow-card-lg: 0 6px 0 #D6D3D1;
+  --shadow-btn-neutral: 0 4px 0 #D6D3D1;
+  --shadow-btn-primary: 0 4px 0 #C2410C;
+  --shadow-btn-emerald: 0 4px 0 #166534;
+  --shadow-btn-coral: 0 4px 0 #991B1B;
+
+  /* In-VR Warm Studio Dome (Inside Headset Only) */
+  --vr-dome-top: #292524;
+  --vr-dome-bottom: #44403C;
+  --vr-hud-bg: rgba(250, 247, 242, 0.94);
+  --vr-hud-border: #D6D3D1;
+
+  /* Radii & Spacing */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 9999px;
+
+  /* Touch Target Minimum (Budget Android Phones) */
+  --touch-min: 60px;
+
+  /* Typography */
+  --font-heading: 'Outfit', 'Plus Jakarta Sans', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  --font-devanagari: 'Noto Sans Devanagari', 'Inter', sans-serif;
+}
+
+/* Base Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+/* Devanagari-aware typography helper */
+[data-lang="mr"], [data-lang="hi"], .devanagari {
+  font-family: var(--font-devanagari);
+  line-height: 1.65;
+}
+
+h1, h2, h3, h4, .font-heading {
+  font-family: var(--font-heading);
+  color: var(--ink-primary);
+  margin: 0;
+  letter-spacing: -0.015em;
+}
+
+/* ==========================================================================
+   Tactile Surfaces & Buttons (>= 60px touch targets)
+   ========================================================================== */
+
+.tactile-card {
+  background: var(--bg-surface);
+  border: 2px solid var(--border-tactile);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  padding: 20px;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.15s ease;
+}
+
+.tactile-card--interactive {
+  cursor: pointer;
+}
+
+.tactile-card--interactive:hover {
+  border-color: var(--accent-primary);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 #D6D3D1;
+}
+
+.tactile-card--interactive:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #D6D3D1;
+}
+
+.tactile-card--warm {
+  background: var(--bg-surface-warm);
+}
+
+/* Tactile Buttons */
+.btn-tactile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: var(--touch-min);
+  padding: 14px 24px;
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  font-family: var(--font-heading);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  user-select: none;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+}
+
+.btn-tactile:focus-visible {
+  outline: 3px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
+.btn-tactile--primary {
+  background: var(--accent-primary);
+  color: var(--ink-on-accent);
+  border-color: var(--accent-primary-shadow);
+  box-shadow: var(--shadow-btn-primary);
+}
+
+.btn-tactile--primary:hover {
+  background: var(--accent-primary-hover);
+}
+
+.btn-tactile--primary:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--accent-primary-shadow);
+}
+
+.btn-tactile--emerald {
+  background: var(--accent-emerald);
+  color: var(--ink-on-accent);
+  border-color: var(--accent-emerald-shadow);
+  box-shadow: var(--shadow-btn-emerald);
+}
+
+.btn-tactile--emerald:hover {
+  background: var(--accent-emerald-bright);
+}
+
+.btn-tactile--emerald:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--accent-emerald-shadow);
+}
+
+.btn-tactile--neutral {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-btn-neutral);
+}
+
+.btn-tactile--neutral:hover {
+  background: var(--bg-surface-warm);
+}
+
+.btn-tactile--neutral:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.btn-tactile--coral {
+  background: var(--accent-coral);
+  color: var(--ink-on-accent);
+  border-color: var(--accent-coral-shadow);
+  box-shadow: var(--shadow-btn-coral);
+}
+
+.btn-tactile--coral:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--accent-coral-shadow);
+}
+
+.btn-tactile--block {
+  width: 100%;
+}
+
+/* Tactile Form Inputs (>= 60px tall) */
+.input-tactile, .select-tactile {
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-tactile);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-body);
+  font-size: 1.05rem;
+  font-weight: 600;
+  box-shadow: 0 2px 0 var(--border-tactile);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.select-tactile {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 48px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='%231C1917' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 16px center;
+  background-size: 20px;
+}
+
+.input-tactile:focus, .select-tactile:focus {
+  outline: none;
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px rgba(249, 115, 22, 0.2);
+}
+
+/* Status Pills & Badges */
+.pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1.2;
+  border: 1.5px solid transparent;
+}
+
+.pill-badge--emerald {
+  background: var(--accent-emerald-bg);
+  color: var(--accent-emerald);
+  border-color: #86EFAC;
+}
+
+.pill-badge--amber {
+  background: var(--accent-amber-bg);
+  color: var(--accent-amber-ink);
+  border-color: #FDE047;
+}
+
+.pill-badge--coral {
+  background: var(--accent-coral-bg);
+  color: var(--accent-coral);
+  border-color: #FCA5A5;
+}
+
+.pill-badge--ochre {
+  background: var(--accent-ochre-bg);
+  color: var(--accent-ochre);
+  border-color: #FCD34D;
+}
+
+.pill-badge--neutral {
+  background: var(--bg-surface-warm);
+  color: var(--ink-secondary);
+  border-color: var(--border-strong);
+}
+
+/* Layout Utilities */
+.container-app {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.grid-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 20px;
+}
+
+/* Top Navigation Shell */
+.top-shell {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(250, 247, 242, 0.95);
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid var(--border-tactile);
+  padding: 10px 16px;
+}
+
+.top-shell__inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brand-mark {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  min-height: 48px;
+}
+
+.brand-mark__icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  background: var(--accent-primary);
+  border: 2px solid var(--accent-primary-shadow);
+  box-shadow: 0 3px 0 var(--accent-primary-shadow);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 1.35rem;
+}
+
+.segmented-control {
+  display: inline-flex;
+  background: var(--bg-surface-warm);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 4px;
+  gap: 4px;
+}
+
+.segmented-control__btn {
+  min-height: 48px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.segmented-control__btn.is-active {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 2px 0 var(--border-strong);
+}
+
+.segmented-control__btn--accent.is-active {
+  background: var(--accent-primary);
+  color: #FFFFFF;
+  box-shadow: 0 2px 0 var(--accent-primary-shadow);
+}
+
+/* Modal Backdrop */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 25, 23, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  z-index: 100;
+}
+
+.modal-panel {
+  width: 100%;
+  max-width: 540px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 2px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 8px 0 var(--border-strong);
+  padding: 24px;
+}
+
+/* Print Stylesheet for Offline PDF Export */
+@media print {
+  .top-shell, .no-print {
+    display: none !important;
+  }
+  body {
+    background: #FFFFFF;
+  }
+  .tactile-card {
+    box-shadow: none;
+    break-inside: avoid;
+  }
+}

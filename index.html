@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VidyaVerse — Offline VR Science Lab</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&family=Noto+Sans+Devanagari:wght@500;700;800&family=Outfit:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./design-system/tokens.css" />
+</head>
+<body>
+  <!-- Sticky Top Navigation Shell -->
+  <header class="top-shell">
+    <div class="top-shell__inner">
+      <div id="brand-home" class="brand-mark" role="button" tabindex="0" aria-label="VidyaVerse Home">
+        <div class="brand-mark__icon" aria-hidden="true">🔭</div>
+        <div>
+          <div class="font-heading" style="font-size:1.2rem; font-weight:800; line-height:1.1;">VidyaVerse</div>
+          <div id="shell-tagline" style="font-size:0.78rem; font-weight:700; color:var(--ink-muted);">Offline VR Science Lab</div>
+        </div>
+      </div>
+
+      <!-- Mode Switcher: Student App vs. Teacher Tablet -->
+      <div class="segmented-control" role="group" aria-label="App Mode">
+        <button type="button" id="mode-student-btn" class="segmented-control__btn segmented-control__btn--accent is-active">
+          🎒 Student App
+        </button>
+        <button type="button" id="mode-teacher-btn" class="segmented-control__btn segmented-control__btn--accent">
+          📋 Teacher Tablet
+        </button>
+      </div>
+
+      <!-- Multilingual Bar: English / मराठी / हिंदी -->
+      <div class="segmented-control" role="group" aria-label="Language">
+        <button type="button" class="segmented-control__btn lang-btn is-active" data-lang="en">EN</button>
+        <button type="button" class="segmented-control__btn lang-btn" data-lang="mr">मराठी</button>
+        <button type="button" class="segmented-control__btn lang-btn" data-lang="hi">हिंदी</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app-root"></main>
+
+  <script type="module">
+    import { INITIAL_CHAPTERS, UI_TEXT } from './data/curriculum.js';
+    import { renderStudentOnboarding } from './screens/student-onboarding.js';
+    import { renderVidyaContent } from './screens/vidya-content.js';
+    import { renderVidyaView } from './screens/vidya-view.js';
+    import { renderVidyaLearnVR } from './screens/vidya-learn-vr.js';
+    import { renderTeacherHub } from './screens/teacher-hub.js';
+
+    const state = {
+      lang: 'en',
+      mode: 'student', // 'student' | 'teacher'
+      screen: 'onboarding', // 'onboarding' | 'vidya-content' | 'vidya-view' | 'vidya-learn'
+      gradeFilter: 'all',
+      activeChapterId: 'human-heart',
+      ipdMm: 64,
+      stereoMode: true,
+      teacherTab: 'hotspot',
+      broadcastStatus: 'Hotspot Active · Ready to Sync',
+      generatedLesson: null,
+      student: {
+        name: 'Aarav Patil',
+        roll: '14',
+        grade: 8,
+        xp: 240,
+      },
+      chapters: [...INITIAL_CHAPTERS],
+      chapterMastery: {
+        'human-heart': 82,
+        'solar-system': 74,
+        'electric-circuits': 65,
+      },
+    };
+
+    const root = document.getElementById('app-root');
+
+    const actions = {
+      setLang(lang) {
+        state.lang = lang;
+        document.documentElement.setAttribute('data-lang', lang);
+        renderApp();
+      },
+      setMode(mode) {
+        state.mode = mode;
+        if (mode === 'student' && !['onboarding', 'vidya-content', 'vidya-view', 'vidya-learn'].includes(state.screen)) {
+          state.screen = 'vidya-content';
+        }
+        renderApp();
+      },
+      navigate(screen) {
+        state.mode = 'student';
+        state.screen = screen;
+        renderApp();
+      },
+      updateStudent(patch, goToLibrary = false) {
+        state.student = { ...state.student, ...patch };
+        if (goToLibrary) {
+          state.mode = 'student';
+          state.screen = 'vidya-content';
+        }
+        renderApp();
+      },
+      setGradeFilter(filter) {
+        state.gradeFilter = filter;
+        renderApp();
+      },
+      selectChapter(chapterId, nextScreen = 'vidya-view') {
+        state.activeChapterId = chapterId;
+        state.screen = nextScreen;
+        renderApp();
+      },
+      setIpd(val) {
+        state.ipdMm = val;
+      },
+      setStereoMode(val) {
+        state.stereoMode = val;
+      },
+      recordQuizResult(chapterId, percent, xpReward) {
+        const prev = state.chapterMastery[chapterId] ?? 0;
+        state.chapterMastery[chapterId] = Math.max(prev, percent);
+        state.student.xp += xpReward;
+      },
+      setTeacherTab(tab) {
+        state.teacherTab = tab;
+      },
+      setBroadcastStatus(msg) {
+        state.broadcastStatus = msg;
+      },
+      setGeneratedLesson(lesson) {
+        state.generatedLesson = lesson;
+      },
+      publishGeneratedLesson(lesson) {
+        state.chapters = [lesson, ...state.chapters];
+        state.chapterMastery[lesson.id] = 0;
+        state.generatedLesson = null;
+      },
+    };
+
+    function syncTopShell() {
+      const t = UI_TEXT[state.lang] || UI_TEXT.en;
+      document.getElementById('shell-tagline').textContent = t.appTagline;
+
+      const sBtn = document.getElementById('mode-student-btn');
+      const tBtn = document.getElementById('mode-teacher-btn');
+      sBtn.textContent = `🎒 ${t.studentMode}`;
+      tBtn.textContent = `📋 ${t.teacherMode}`;
+      sBtn.classList.toggle('is-active', state.mode === 'student');
+      tBtn.classList.toggle('is-active', state.mode === 'teacher');
+
+      document.querySelectorAll('.lang-btn').forEach((btn) => {
+        btn.classList.toggle('is-active', btn.dataset.lang === state.lang);
+      });
+    }
+
+    function renderApp() {
+      syncTopShell();
+
+      if (state.mode === 'teacher') {
+        renderTeacherHub(root, state, actions);
+        return;
+      }
+
+      if (state.screen === 'onboarding') {
+        renderStudentOnboarding(root, state, actions);
+      } else if (state.screen === 'vidya-content') {
+        renderVidyaContent(root, state, actions);
+      } else if (state.screen === 'vidya-view') {
+        renderVidyaView(root, state, actions);
+      } else if (state.screen === 'vidya-learn') {
+        renderVidyaLearnVR(root, state, actions);
+      }
+    }
+
+    document.getElementById('brand-home').addEventListener('click', () => {
+      state.mode = 'student';
+      state.screen = 'onboarding';
+      renderApp();
+    });
+
+    document.getElementById('mode-student-btn').addEventListener('click', () => {
+      actions.setMode('student');
+    });
+
+    document.getElementById('mode-teacher-btn').addEventListener('click', () => {
+      actions.setMode('teacher');
+    });
+
+    document.querySelectorAll('.lang-btn').forEach((btn) => {
+      btn.addEventListener('click', () => actions.setLang(btn.dataset.lang));
+    });
+
+    renderApp();
+  </script>
+</body>
+</html>

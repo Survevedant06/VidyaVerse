@@ -1,0 +1,9 @@
+{
+  "name": "VidyaVerse – Offline VR Science Lab",
+  "short_name": "VidyaVerse",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF7F2",
+  "theme_color": "#F97316",
+  "icons": []
+}

@@ -1,122 +1,106 @@
-import { UI_TEXT } from '../data/curriculum.js';
+import { getGradeLabel } from '../data/curriculum.js';
+import { CHAPTERS, CUSTOM_CHAPTER } from '../data/syllabus.js';
 import { escapeHtml, OfflinePill } from '../design-system/components.js';
+import { stageScene, stageControls, mountStage } from '../design-system/scenes.js';
+import { journeyStepper, tr } from '../design-system/widgets.js';
+import { store } from '../core/store.js';
 
-export function renderVidyaView(container, state, actions) {
-  const t = UI_TEXT[state.lang] || UI_TEXT.en;
-  const chapter = state.chapters.find((c) => c.id === state.activeChapterId) || state.chapters[0];
-  const chapterTitle = chapter.title[state.lang] || chapter.title.en;
-  const ipd = state.ipdMm || 64;
+export function renderVidyaView(container, ctx) {
+  const { t, lang, activeTopic: topic, actions } = ctx;
+  const ipd = store.get('ipd', 64);
+  const assets = topic.assets || {};
+  const hasVideo = !!assets.vrVideo;
+  const hasPoster = !!assets.poster;
+  const chapter = CHAPTERS[topic.chapterId] || CUSTOM_CHAPTER;
+  const offset = (v) => (v - 64) * 2.2;
 
-  // Map 56-72mm IPD to horizontal pixel offset from eye center
-  const offsetPx = (ipd - 64) * 2.2;
+  const stageHtml = hasVideo
+    ? `<video class="stage-video" src="${escapeHtml(assets.vrVideo)}" ${hasPoster ? `poster="${escapeHtml(assets.poster)}"` : ''} controls playsinline preload="metadata"></video>`
+    : `<button type="button" class="stage-open" id="stage-open" aria-label="${escapeHtml(t.stageOpenAria)}">
+         ${hasPoster ? `<img src="${escapeHtml(assets.poster)}" alt="${escapeHtml(tr(topic.title, lang))}" style="width:100%;height:100%;object-fit:cover"/>` : stageScene(topic, lang, t)}
+         <span class="stage-open__cta">🥽 ${escapeHtml(t.stageTap)}</span>
+       </button>`;
 
   container.innerHTML = `
-    <section class="container-app" style="max-width: 920px;">
-      <div class="tactile-card" style="padding: 24px;">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px;">
-          <div>
-            ${OfflinePill({ label: `${chapterTitle} · ${chapter.sizeMb}`, variant: 'emerald' })}
-            <h1 class="font-heading" style="font-size: clamp(1.4rem, 2.8vw, 1.9rem); font-weight:800; margin-top:10px;">
-              ${escapeHtml(t.alignTitle)}
-            </h1>
-            <p style="margin:6px 0 0; color:var(--ink-secondary); max-width:650px;">
-              ${escapeHtml(t.alignSub)}
-            </p>
-          </div>
-          <button type="button" id="back-to-lib-btn" class="btn-tactile btn-tactile--neutral" style="min-height:48px; padding:10px 16px;">
-            ← ${escapeHtml(t.backToLibrary)}
-          </button>
-        </div>
-
-        <!-- Split-Screen VR Lens Calibration Stage -->
-        <div style="
-          position: relative;
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          height: 260px;
-          border-radius: 20px;
-          overflow: hidden;
-          border: 3px solid #1C1917;
-          background: radial-gradient(circle at center, var(--vr-dome-bottom) 0%, var(--vr-dome-top) 100%);
-          box-shadow: inset 0 0 32px rgba(0,0,0,0.45);
-          margin-bottom: 20px;
-        ">
-          <!-- Center Alignment Divider -->
-          <div style="position:absolute; left:50%; top:0; bottom:0; width:3px; transform:translateX(-50%); background:repeating-linear-gradient(to bottom, #FAF7F2 0 10px, transparent 10px 18px); opacity:0.85; z-index:2;"></div>
-
-          <!-- Left Eye Target -->
-          <div style="display:grid; place-items:center; position:relative;">
-            <div id="left-eye-ring" style="transform: translateX(${-offsetPx}px); transition: transform 0.08s ease; text-align:center;">
-              <div style="width:116px; height:116px; border-radius:50%; border:4px solid #F97316; background:rgba(250,247,242,0.1); display:grid; place-items:center; box-shadow:0 0 0 6px rgba(249,115,22,0.2);">
-                <div style="width:22px; height:22px; border-radius:50%; background:#FAF7F2; border:3px solid #16A34A;"></div>
-              </div>
-              <span style="display:inline-block; margin-top:8px; color:#FAF7F2; font-size:0.8rem; font-weight:700; letter-spacing:0.06em;">LEFT LENS</span>
-            </div>
-          </div>
-
-          <!-- Right Eye Target -->
-          <div style="display:grid; place-items:center; position:relative;">
-            <div id="right-eye-ring" style="transform: translateX(${offsetPx}px); transition: transform 0.08s ease; text-align:center;">
-              <div style="width:116px; height:116px; border-radius:50%; border:4px solid #F97316; background:rgba(250,247,242,0.1); display:grid; place-items:center; box-shadow:0 0 0 6px rgba(249,115,22,0.2);">
-                <div style="width:22px; height:22px; border-radius:50%; background:#FAF7F2; border:3px solid #16A34A;"></div>
-              </div>
-              <span style="display:inline-block; margin-top:8px; color:#FAF7F2; font-size:0.8rem; font-weight:700; letter-spacing:0.06em;">RIGHT LENS</span>
-            </div>
+    <section class="container-app page-enter" style="max-width:1080px;">
+      ${journeyStepper(2, t)}
+      <div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:16px;">
+        <div style="max-width:720px;">
+          <span class="pill-badge pill-badge--emerald">${escapeHtml(t.yourTopic)}</span>
+          <h1 class="font-heading" style="font-size:clamp(1.5rem,3.4vw,2.3rem);font-weight:800;margin-top:8px;">${escapeHtml(tr(topic.title, lang))}</h1>
+          <div class="row" style="margin-top:8px;">
+            <span class="pill-badge pill-badge--amber">🎓 ${escapeHtml(getGradeLabel(topic.grade, lang))}</span>
+            <span class="pill-badge pill-badge--neutral">${escapeHtml(tr(chapter.title, lang))}</span>
+            <span class="pill-badge pill-badge--neutral">⏱ ≈ ${topic.durationMin} ${escapeHtml(t.minShort)}</span>
           </div>
         </div>
-
-        <!-- IPD Lens Spacing Slider -->
-        <div class="tactile-card tactile-card--warm" style="margin-bottom:20px; padding:18px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <label for="ipd-slider" class="font-heading" style="font-weight:800; font-size:1.05rem;">
-              👓 ${escapeHtml(t.ipdLabel)}
-            </label>
-            <span id="ipd-value-pill" class="pill-badge pill-badge--amber">${ipd} mm</span>
-          </div>
-          <input id="ipd-slider" type="range" min="56" max="72" step="1" value="${ipd}"
-            style="width:100%; height:40px; accent-color:var(--accent-primary); cursor:pointer;" />
-          <div style="display:flex; justify-content:space-between; font-size:0.82rem; color:var(--ink-muted); font-weight:600;">
-            <span>56 mm (Narrow)</span>
-            <span>64 mm (Standard)</span>
-            <span>72 mm (Wide)</span>
-          </div>
-        </div>
-
-        <!-- Quick Cardboard Readiness Checklist -->
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:22px;">
-          <div class="pill-badge pill-badge--emerald" style="padding:12px 14px; justify-content:center;">☀️ Warm Lab Brightness Ready</div>
-          <div class="pill-badge pill-badge--emerald" style="padding:12px 14px; justify-content:center;">📱 Landscape Cardboard Fit</div>
-          <div class="pill-badge pill-badge--emerald" style="padding:12px 14px; justify-content:center;">🎯 2-Sec Gaze Control Active</div>
-        </div>
-
-        <!-- Enter 3D VR Lab -->
-        <button type="button" id="enter-vr-btn" class="btn-tactile btn-tactile--primary btn-tactile--block" style="font-size:1.15rem;">
-          <span>🚀</span>
-          <span>${escapeHtml(t.enterVrStageBtn)}</span>
-        </button>
+        <button type="button" class="btn-tactile btn-tactile--neutral nav-btn" id="change-topic">↺ ${escapeHtml(t.changeTopic)}</button>
       </div>
-    </section>
-  `;
 
-  container.querySelector('#back-to-lib-btn')?.addEventListener('click', () => {
-    actions.navigate('vidya-content');
-  });
+      <div class="view-grid">
+        <div>
+          <div class="stage-wrap">
+            <span class="stage-badge pill-badge ${hasVideo ? 'pill-badge--emerald' : 'pill-badge--amber'}">${escapeHtml(hasVideo ? t.badgeVideo : t.badgeIllustration)}</span>
+            ${stageHtml}
+          </div>
+          ${stageControls(topic, lang, t)}
+        </div>
+
+        <aside class="stack">
+          <div class="tactile-card">
+            <h2 class="font-heading" style="font-size:1.15rem;font-weight:800;margin-bottom:8px;">${escapeHtml(t.aboutTopic)}</h2>
+            <p style="margin:0;color:var(--ink-secondary);font-size:1.02rem;line-height:1.65;">${escapeHtml(tr(topic.intro, lang))}</p>
+            <h3 class="font-heading" style="font-size:.98rem;font-weight:800;margin:16px 0 0;">${escapeHtml(t.partsToExplore)}</h3>
+            <div class="parts">${topic.hotspots.map((h) => `<span class="pill-badge pill-badge--neutral">📍 ${escapeHtml(tr(h.label, lang))}</span>`).join('')}</div>
+            <p class="muted" style="font-size:.82rem;margin:14px 0 0;">${escapeHtml(hasVideo || assets.model ? t.assetReal : t.assetNote)}</p>
+          </div>
+          <div class="stack">
+            <button type="button" class="btn-tactile btn-tactile--primary btn-tactile--block" id="continue-btn" style="font-size:1.15rem;">
+              <span>▶</span><span>${escapeHtml(t.continueLearning)}</span>
+            </button>
+            <button type="button" class="btn-tactile btn-tactile--emerald btn-tactile--block" id="headset-btn">
+              <span>🥽</span><span>${escapeHtml(t.exploreHeadset)}</span>
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <details class="tactile-card tactile-card--warm" style="margin-top:22px;" id="calib">
+        <summary class="font-heading" style="font-weight:800;cursor:pointer;min-height:48px;display:flex;align-items:center;">👓 ${escapeHtml(t.calibTitle)}</summary>
+        <p style="color:var(--ink-secondary);">${escapeHtml(t.alignSub)}</p>
+        <div style="position:relative;display:grid;grid-template-columns:1fr 1fr;height:200px;border-radius:20px;overflow:hidden;border:3px solid #1C1917;background:radial-gradient(circle at center,var(--vr-dome-bottom) 0%,var(--vr-dome-top) 100%);margin-bottom:16px;">
+          <div style="position:absolute;left:50%;top:0;bottom:0;width:3px;transform:translateX(-50%);background:repeating-linear-gradient(to bottom,#FAF7F2 0 10px,transparent 10px 18px);opacity:.85;z-index:2;"></div>
+          ${['left', 'right'].map((side) => `
+            <div style="display:grid;place-items:center;">
+              <div id="${side}-ring" style="transform:translateX(${side === 'left' ? -offset(ipd) : offset(ipd)}px);transition:transform .08s ease;text-align:center;">
+                <div style="width:96px;height:96px;border-radius:50%;border:4px solid #F97316;background:rgba(250,247,242,.1);display:grid;place-items:center;box-shadow:0 0 0 6px rgba(249,115,22,.2);">
+                  <div style="width:20px;height:20px;border-radius:50%;background:#FAF7F2;border:3px solid #16A34A;"></div>
+                </div>
+              </div>
+            </div>`).join('')}
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <label for="ipd-slider" class="font-heading" style="font-weight:800;">${escapeHtml(t.ipdLabel)}</label>
+          <span id="ipd-pill" class="pill-badge pill-badge--amber">${ipd} mm</span>
+        </div>
+        <input id="ipd-slider" type="range" min="56" max="72" step="1" value="${ipd}" style="width:100%;height:44px;accent-color:var(--accent-primary);" />
+        <div class="row" style="margin-top:8px;">${OfflinePill({ label: t.chkBrightness })}${OfflinePill({ label: t.chkLandscape })}${OfflinePill({ label: t.chkGaze })}</div>
+      </details>
+    </section>`;
+
+  mountStage(container, topic, lang, t);
+
+  container.querySelector('#stage-open')?.addEventListener('click', () => actions.navigate('/student/vr'));
+  container.querySelector('#continue-btn').addEventListener('click', () => actions.navigate('/student/vr'));
+  container.querySelector('#headset-btn').addEventListener('click', () => actions.navigate('/student/vr?mode=stereo'));
+  container.querySelector('#change-topic').addEventListener('click', () => actions.navigate('/student/content/science'));
 
   const slider = container.querySelector('#ipd-slider');
-  const leftRing = container.querySelector('#left-eye-ring');
-  const rightRing = container.querySelector('#right-eye-ring');
-  const pill = container.querySelector('#ipd-value-pill');
-
-  slider?.addEventListener('input', (e) => {
-    const val = Number(e.target.value);
-    const px = (val - 64) * 2.2;
-    leftRing.style.transform = `translateX(${-px}px)`;
-    rightRing.style.transform = `translateX(${px}px)`;
-    pill.textContent = `${val} mm`;
-    actions.setIpd(val);
-  });
-
-  container.querySelector('#enter-vr-btn')?.addEventListener('click', () => {
-    actions.navigate('vidya-learn');
+  slider.addEventListener('input', (e) => {
+    const v = Number(e.target.value);
+    container.querySelector('#left-ring').style.transform = `translateX(${-offset(v)}px)`;
+    container.querySelector('#right-ring').style.transform = `translateX(${offset(v)}px)`;
+    container.querySelector('#ipd-pill').textContent = `${v} mm`;
+    store.set('ipd', v);
   });
 }

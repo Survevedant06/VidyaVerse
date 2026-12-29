@@ -1,411 +1,239 @@
-import { CLASSROOM_STUDENTS, GRADE_OPTIONS, UI_TEXT, WEAK_SPOTS, getGradeLabel } from '../data/curriculum.js';
+import { GRADE_OPTIONS, WEAK_SPOTS, getGradeLabel } from '../data/curriculum.js';
+import { SUBJECTS, buildSyllabus } from '../data/syllabus.js';
 import { escapeHtml, OfflinePill, ProgressRing, TactileCard } from '../design-system/components.js';
+import { overallMastery } from '../core/progress.js';
+import { tr } from '../design-system/widgets.js';
 
-function downloadCsv(students) {
-  const header = ['Student ID', 'Name', 'Roll No', 'Grade', 'Device', 'Heart (%)', 'Solar System (%)', 'Electric Circuits (%)', 'Average (%)'];
-  const rows = students.map((s) => {
-    const avg = Math.round((s.heart + s.solar + s.circuit) / 3);
-    return [s.id, `"${s.name}"`, s.roll, s.grade, `"${s.device}"`, s.heart, s.solar, s.circuit, avg].join(',');
-  });
-  const csv = [header.join(','), ...rows].join('\n');
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'VidyaVerse_Class_Mastery_Report.csv';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+const TABS = ['overview', 'content', 'progress', 'classroom'];
+
+function csvCell(value) {
+  return `"${String(value ?? '').replaceAll('"', '""')}"`;
 }
 
-export function renderTeacherHub(container, state, actions) {
-  const t = UI_TEXT[state.lang] || UI_TEXT.en;
-  let activeTab = state.teacherTab || 'hotspot'; // 'hotspot' | 'insights'
-  let broadcastStatus = state.broadcastStatus || 'Hotspot Active · Ready to Sync';
-  let generatedLesson = state.generatedLesson || null;
-
-  // Merge live student quiz scores into the first student row if Aarav/current student took a quiz
-  const students = CLASSROOM_STUDENTS.map((s, idx) => {
-    if (idx === 0) {
-      return {
-        ...s,
-        name: state.student.name || s.name,
-        roll: state.student.roll || s.roll,
-        grade: state.student.grade || s.grade,
-        heart: state.chapterMastery['human-heart'] ?? s.heart,
-        solar: state.chapterMastery['solar-system'] ?? s.solar,
-        circuit: state.chapterMastery['electric-circuits'] ?? s.circuit,
-      };
-    }
-    return s;
+function downloadCsv(rows, topics) {
+  const header = ['Student ID', 'Name', 'Roll No', 'Class', ...topics.map((x) => `${x.title.en} (%)`), 'Average (%)', 'Quiz attempts'];
+  const lines = rows.map(({ s, p }) => {
+    const ms = topics.map((x) => p.mastery[x.id] ?? 0);
+    const attempts = Object.values(p.attempts).reduce((a, b) => a + b.length, 0);
+    return [s.id, csvCell(s.name), s.roll, s.grade, ...ms, overallMastery(p, topics.map((x) => x.id)), attempts].join(',');
   });
+  const blob = new Blob([[header.map(csvCell).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'VidyaVerse_Class_Mastery_Report.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
 
-  const renderHotspotTab = () => {
-    const deviceRows = students
-      .map(
-        (s) => `
-      <tr style="border-bottom:1.5px solid var(--border-tactile);">
-        <td style="padding:12px 10px; font-weight:700;">${escapeHtml(s.name)} <span style="color:var(--ink-muted); font-weight:500;">(#${s.roll})</span></td>
-        <td style="padding:12px 10px;">${escapeHtml(getGradeLabel(s.grade, state.lang))}</td>
-        <td style="padding:12px 10px; color:var(--ink-secondary);">${escapeHtml(s.device)}</td>
-        <td style="padding:12px 10px;">
-          <span class="pill-badge ${s.status.includes('Completed') ? 'pill-badge--emerald' : 'pill-badge--amber'}">${escapeHtml(s.status)}</span>
-        </td>
-      </tr>
-    `
-      )
-      .join('');
+const ago = (ts, t) => {
+  if (!ts) return '—';
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 1) return t.justNow;
+  if (m < 60) return `${m} ${t.minAgo}`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `${h} ${t.hrAgo}` : `${Math.round(h / 24)} ${t.dayAgo}`;
+};
 
-    const generatedHtml = generatedLesson
-      ? TactileCard({
-          title: `✨ ${generatedLesson.title[state.lang] || generatedLesson.title.en}`,
-          subtitle: `Grade ${generatedLesson.grade} · ${generatedLesson.subject.en} · Offline Pack (${generatedLesson.sizeMb})`,
-          badgeHtml: OfflinePill({ label: 'Generated Offline', variant: 'emerald' }),
-          warm: true,
-          bodyHtml: `
-            <p style="margin:0 0 10px; color:var(--ink-secondary);">${escapeHtml(generatedLesson.subtitle[state.lang] || generatedLesson.subtitle.en)}</p>
-            <div style="display:flex; flex-wrap:wrap; gap:8px;">
-              ${generatedLesson.hotspots
-                .map((h) => `<span class="pill-badge pill-badge--neutral">📍 ${escapeHtml(h.label.en)}</span>`)
-                .join('')}
-            </div>
-          `,
-          footerHtml: `
-            <button type="button" id="publish-lesson-btn" class="btn-tactile btn-tactile--emerald btn-tactile--block">
-              📡 Push to Student Library over Hotspot
-            </button>
-          `,
-        })
-      : '';
+export function renderTeacherHub(container, ctx) {
+  const { t, lang, user, allTopics, students, getProgress, content, actions, params } = ctx;
+  const tab = TABS.includes(params.tab) ? params.tab : 'overview';
+  const myClasses = user.classes || [];
+  const myStudents = students.filter((s) => myClasses.includes(s.grade));
+  const publishedTopics = allTopics.filter((x) => !content.hidden.includes(x.id));
+  const rows = myStudents.map((s) => ({ s, p: getProgress(s.id) }));
+  const clsParam = ctx.query?.get('cls');
+  const classFilter = clsParam ? Number(clsParam) : null;
+  const filteredRows = Number.isInteger(classFilter) && classFilter > 0 ? rows.filter((x) => x.s.grade === classFilter) : rows;
+  const ids = publishedTopics.map((x) => x.id);
+  const classAvg = (grade) => {
+    const r = rows.filter((x) => x.s.grade === grade);
+    return r.length ? Math.round(r.reduce((a, x) => a + overallMastery(x.p, ids), 0) / r.length) : 0;
+  };
+  const topicAvg = (id, list = rows) => (list.length ? Math.round(list.reduce((a, x) => a + (x.p.mastery[id] ?? 0), 0) / list.length) : 0);
+  const topicName = (id) => { const x = allTopics.find((y) => y.id === id); return x ? tr(x.title, lang) : id; };
+  const classLbl = (g) => getGradeLabel(g, lang);
+  const go = (tabName) => actions.navigate(`/teacher/${tabName}`);
 
+  /* ---------------- Overview ---------------- */
+  const overview = () => `
+    <div class="stat-grid">
+      <div class="stat"><b>${myClasses.length}</b><span>🏫 ${escapeHtml(t.tClasses)}</span></div>
+      <div class="stat"><b>${myStudents.length}</b><span>🎒 ${escapeHtml(t.tStudents)}</span></div>
+      <div class="stat"><b>${publishedTopics.length}/${allTopics.length}</b><span>📚 ${escapeHtml(t.tPublished)}</span></div>
+      <div class="stat"><b>${rows.length ? Math.round(rows.reduce((a, x) => a + overallMastery(x.p, ids), 0) / rows.length) : 0}%</b><span>📈 ${escapeHtml(t.tAvgMastery)}</span></div>
+    </div>
+    <h2 class="section-title font-heading">${escapeHtml(t.tYourClasses)}</h2>
+    <div class="modules">
+      ${myClasses.map((g) => {
+        const act = content.activities.find((a) => a.grade === g);
+        const n = rows.filter((x) => x.s.grade === g).length;
+        return `<div class="tactile-card stack">
+          <div class="row" style="justify-content:space-between;"><h3 class="font-heading" style="font-size:1.25rem;font-weight:800;">🏫 ${escapeHtml(classLbl(g))}</h3>${ProgressRing({ percent: classAvg(g), size: 56, stroke: 6 })}</div>
+          <p style="margin:0;color:var(--ink-secondary);">${n} ${escapeHtml(t.tStudents)} · ${escapeHtml(t.tActivity)}: <strong>${act ? escapeHtml(topicName(act.topicId)) : '—'}</strong></p>
+          <div class="row"><button class="btn-tactile btn-tactile--neutral" style="min-height:52px;" data-tab="progress">📈 ${escapeHtml(t.tabProgress)}</button><button class="btn-tactile btn-tactile--primary" style="min-height:52px;" data-tab="classroom">📡 ${escapeHtml(t.tabClassroom)}</button></div>
+        </div>`;
+      }).join('')}
+    </div>
+    <h2 class="section-title font-heading">${escapeHtml(t.tQuick)}</h2>
+    <div class="row">
+      <button class="btn-tactile btn-tactile--primary" data-tab="content">📚 ${escapeHtml(t.tabContent)}</button>
+      <button class="btn-tactile btn-tactile--emerald" data-tab="progress">📈 ${escapeHtml(t.tabProgress)}</button>
+      <button class="btn-tactile btn-tactile--neutral" data-tab="classroom">📡 ${escapeHtml(t.tabClassroom)}</button>
+    </div>`;
+
+  /* ---------------- Syllabus & content ---------------- */
+  const contentTab = () => {
+    const subject = SUBJECTS[0];
+    const tree = buildSyllabus(subject.id, allTopics);
+    const topicRow = (x) => {
+      const published = !content.hidden.includes(x.id);
+      const isCustom = x.id.startsWith('custom-');
+      const act = content.activities.filter((a) => a.topicId === x.id).map((a) => a.grade);
+      return `<tr>
+        <td><strong>${escapeHtml(tr(x.title, lang))}</strong><div class="muted" style="font-size:.82rem;">${x.hotspots.length} ${escapeHtml(t.tHotspots)} · ${x.quiz.length} ${escapeHtml(t.tQuestions)} · ⏱ ${x.durationMin} ${escapeHtml(t.minShort)}</div>
+          ${act.length ? `<span class="pill-badge pill-badge--emerald">📣 ${escapeHtml(t.tActivity)}: ${act.map(classLbl).join(', ')}</span>` : ''}</td>
+        <td><label class="switch"><input type="checkbox" data-publish="${escapeHtml(x.id)}" ${published ? 'checked' : ''}/><span class="switch__track"></span><span>${escapeHtml(published ? t.tVisible : t.tHidden)}</span></label></td>
+        <td><div class="row">
+          <select class="select-tactile" style="min-height:52px;width:auto;padding:6px 40px 6px 12px;" data-assign-class="${escapeHtml(x.id)}" aria-label="${escapeHtml(t.tAssignTo)}">${myClasses.filter((g) => g === x.grade || true).map((g) => `<option value="${g}" ${g === x.grade ? 'selected' : ''}>${escapeHtml(classLbl(g))}</option>`).join('')}</select>
+          <button class="btn-tactile btn-tactile--emerald" style="min-height:52px;padding:6px 14px;font-size:.9rem;" data-assign="${escapeHtml(x.id)}">📣 ${escapeHtml(t.tAssign)}</button>
+          ${isCustom ? `<button class="btn-tactile btn-tactile--coral" style="min-height:52px;padding:6px 14px;font-size:.9rem;" data-remove="${escapeHtml(x.id)}">🗑</button>` : ''}
+        </div></td></tr>`;
+    };
+    const generated = ctx.generatedLesson;
     return `
-      <!-- Hotspot Control Card -->
-      <div class="tactile-card tactile-card--warm" style="margin-bottom:20px;">
-        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
-          <div>
-            ${OfflinePill({ label: 'Wi-Fi Direct Hotspot: VIDYAVERSE_7B · 24/28 Connected', variant: 'emerald' })}
-            <h2 class="font-heading" style="font-size:1.35rem; font-weight:800; margin-top:10px;">Classroom Device Sync</h2>
-            <p id="broadcast-status-text" style="margin:4px 0 0; color:var(--ink-secondary); font-weight:600;">${escapeHtml(broadcastStatus)}</p>
-          </div>
-          <div style="display:flex; flex-wrap:wrap; gap:10px;">
-            <button type="button" id="push-pack-btn" class="btn-tactile btn-tactile--primary">
-              📡 Push Heart Chapter (14 MB)
-            </button>
-            <button type="button" id="lock-vr-btn" class="btn-tactile btn-tactile--neutral">
-              🔒 Focus All Headsets
-            </button>
-          </div>
-        </div>
-      </div>
+      <div class="tactile-card tactile-card--warm" style="margin-bottom:20px;"><strong>${subject.icon} ${escapeHtml(tr(subject.title, lang))}</strong>
+        <p style="margin:4px 0 0;color:var(--ink-secondary);">${escapeHtml(t.tContentHelp)}</p></div>
+      ${tree.map((cls) => `
+        <div class="tactile-card" style="margin-bottom:18px;overflow-x:auto;">
+          <h3 class="font-heading" style="font-size:1.2rem;font-weight:800;margin-bottom:6px;">🎓 ${escapeHtml(classLbl(cls.grade))}</h3>
+          ${cls.chapters.map((ch) => `<h4 class="chapter-title font-heading">${escapeHtml(t.chapterWord)}: ${escapeHtml(tr(ch.title, lang))}</h4>
+            <table class="data-table"><tbody>${ch.topics.map(topicRow).join('')}</tbody></table>`).join('')}
+        </div>`).join('')}
 
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap:20px; align-items:start;">
-        <!-- Connected Students Table -->
-        <div class="tactile-card" style="overflow-x:auto;">
-          <h3 class="font-heading" style="font-size:1.15rem; font-weight:800; margin-bottom:12px;">📱 Connected Student Phones</h3>
-          <table style="width:100%; border-collapse:collapse; font-size:0.93rem;">
-            <thead>
-              <tr style="text-align:left; border-bottom:2px solid var(--border-strong); color:var(--ink-muted);">
-                <th style="padding:8px 10px;">Student</th>
-                <th style="padding:8px 10px;">Class</th>
-                <th style="padding:8px 10px;">Device</th>
-                <th style="padding:8px 10px;">Live State</th>
-              </tr>
-            </thead>
-            <tbody>${deviceRows}</tbody>
-          </table>
-        </div>
-
-        <!-- AI Syllabus Lesson Generator -->
-        <div class="tactile-card">
-          <h3 class="font-heading" style="font-size:1.15rem; font-weight:800; margin-bottom:6px;">🪄 AI Syllabus Lesson Generator</h3>
-          <p style="margin:0 0 14px; color:var(--ink-secondary); font-size:0.92rem;">
-            Create an offline-ready 3D VR lesson & 5-question gaze quiz aligned to Maharashtra State Board / NCERT.
-          </p>
-          <form id="ai-gen-form" style="display:grid; gap:12px;">
-            <div>
-              <label for="gen-topic" style="display:block; font-weight:700; font-size:0.9rem; margin-bottom:4px;">Science Topic</label>
-              <input id="gen-topic" class="input-tactile" type="text" required value="Photosynthesis in Green Leaves" />
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <div>
-                <label for="gen-grade" style="display:block; font-weight:700; font-size:0.9rem; margin-bottom:4px;">${escapeHtml(t.gradeLabel)}</label>
-                <select id="gen-grade" class="select-tactile">
-                  ${GRADE_OPTIONS.map((g) => `
-                    <option value="${g}" ${g === 8 ? 'selected' : ''}>${escapeHtml(getGradeLabel(g, state.lang))}</option>
-                  `).join('')}
-                </select>
-              </div>
-              <div>
-                <label for="gen-subject" style="display:block; font-weight:700; font-size:0.9rem; margin-bottom:4px;">Subject</label>
-                <select id="gen-subject" class="select-tactile">
-                  <option value="Biology">Biology</option>
-                  <option value="Physics">Physics</option>
-                  <option value="Chemistry">Chemistry</option>
-                </select>
-              </div>
-            </div>
-            <button type="submit" class="btn-tactile btn-tactile--primary btn-tactile--block">
-              ✨ Generate 3D VR Lesson Pack
-            </button>
-          </form>
-          ${generatedHtml ? `<div style="margin-top:16px;">${generatedHtml}</div>` : ''}
-        </div>
-      </div>
-    `;
+      <div class="tactile-card">
+        <h3 class="font-heading" style="font-size:1.15rem;font-weight:800;margin-bottom:6px;">🪄 ${escapeHtml(t.tGenTitle)}</h3>
+        <p class="warn" style="margin:0 0 14px;">⚠ ${escapeHtml(t.tGenWarn)}</p>
+        <form id="gen-form" class="stack">
+          <div><label for="gen-topic" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(t.tGenTopic)}</label>
+            <input id="gen-topic" class="input-tactile" required value="Photosynthesis in Green Leaves"/></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+            <div><label for="gen-grade" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(t.gradeLabel)}</label>
+              <select id="gen-grade" class="select-tactile">${GRADE_OPTIONS.map((g) => `<option value="${g}" ${g === 8 ? 'selected' : ''}>${escapeHtml(classLbl(g))}</option>`).join('')}</select></div>
+            <div><label for="gen-subject" style="display:block;font-weight:700;margin-bottom:4px;">${escapeHtml(t.tSubject)}</label>
+              <select id="gen-subject" class="select-tactile"><option>Biology</option><option>Physics</option><option>Chemistry</option></select></div>
+          </div>
+          <button type="submit" class="btn-tactile btn-tactile--primary btn-tactile--block">✨ ${escapeHtml(t.tGenBtn)}</button>
+        </form>
+        ${generated ? `<div style="margin-top:16px;">${TactileCard({
+          title: `✨ ${tr(generated.title, lang)}`,
+          subtitle: `${classLbl(generated.grade)} · ${generated.subject.en}`,
+          badgeHtml: OfflinePill({ label: t.tDraft, variant: 'emerald' }), warm: true,
+          bodyHtml: `<div class="row">${generated.hotspots.map((h) => `<span class="pill-badge pill-badge--neutral">📍 ${escapeHtml(h.label.en)}</span>`).join('')}</div>`,
+          footerHtml: `<button type="button" id="publish-lesson" class="btn-tactile btn-tactile--emerald btn-tactile--block">📡 ${escapeHtml(t.tPublishToStudents)}</button>`,
+        })}</div>` : ''}
+      </div>`;
   };
 
-  const renderInsightsTab = () => {
-    const avgHeart = Math.round(students.reduce((a, s) => a + s.heart, 0) / students.length);
-    const avgSolar = Math.round(students.reduce((a, s) => a + s.solar, 0) / students.length);
-    const avgCircuit = Math.round(students.reduce((a, s) => a + s.circuit, 0) / students.length);
-    const classAvg = Math.round((avgHeart + avgSolar + avgCircuit) / 3);
-
-    const chartBars = [
-      { label: 'Human Heart', val: avgHeart, color: '#DC2626' },
-      { label: 'Solar System', val: avgSolar, color: '#D97706' },
-      { label: 'Electric Circuits', val: avgCircuit, color: '#15803D' },
-    ];
-
-    const weakSpotCards = WEAK_SPOTS.map((w) =>
-      TactileCard({
-        title: w.concept,
-        subtitle: `${w.chapter} · ${w.studentsStruggling} students need review`,
-        badgeHtml: `<span class="pill-badge pill-badge--coral">${w.accuracy}% Accuracy</span>`,
-        bodyHtml: `<p style="margin:0; font-size:0.92rem; color:var(--ink-secondary);">💡 <strong>Teacher Tip:</strong> ${escapeHtml(w.tip)}</p>`,
-      })
-    ).join('');
-
-    const studentRows = students
-      .map((s) => {
-        const avg = Math.round((s.heart + s.solar + s.circuit) / 3);
-        return `
-          <tr style="border-bottom:1.5px solid var(--border-tactile);">
-            <td style="padding:12px 10px; font-weight:700;">${escapeHtml(s.name)}</td>
-            <td style="padding:12px 10px;">#${s.roll}</td>
-            <td style="padding:12px 10px;">${s.heart}%</td>
-            <td style="padding:12px 10px;">${s.solar}%</td>
-            <td style="padding:12px 10px;">${s.circuit}%</td>
-            <td style="padding:12px 10px;">
-              <span class="pill-badge ${avg >= 75 ? 'pill-badge--emerald' : 'pill-badge--amber'}">${avg}%</span>
-            </td>
-          </tr>
-        `;
-      })
-      .join('');
-
+  /* ---------------- Student progress ---------------- */
+  const progressTab = () => {
+    const filter = Number.isInteger(classFilter) && classFilter > 0 ? classFilter : null;
+    const list = filteredRows;
+    const overall = list.length ? Math.round(list.reduce((a, x) => a + overallMastery(x.p, ids), 0) / list.length) : 0;
+    const quizRows = publishedTopics.map((x) => {
+      const attempts = list.flatMap((r) => (r.p.attempts[x.id] || []));
+      const avg = attempts.length ? Math.round(attempts.reduce((a, b) => a + b.pct, 0) / attempts.length) : null;
+      const pass = attempts.length ? Math.round((attempts.filter((a) => a.pct >= 60).length / attempts.length) * 100) : null;
+      return { x, avg, pass, n: attempts.length };
+    });
+    const weak = WEAK_SPOTS.map((w) => TactileCard({
+      title: w.concept, subtitle: `${w.chapter} · ${w.studentsStruggling} ${t.tNeedReview}`,
+      badgeHtml: `<span class="pill-badge pill-badge--coral">${w.accuracy}%</span>`,
+      bodyHtml: `<p style="margin:0;font-size:.92rem;color:var(--ink-secondary);">💡 <strong>${escapeHtml(t.tTip)}:</strong> ${escapeHtml(w.tip)}</p>`,
+    })).join('');
     return `
-      <!-- Export & Summary Header -->
-      <div class="tactile-card tactile-card--warm" style="margin-bottom:20px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:14px;">
-        <div style="display:flex; align-items:center; gap:16px;">
-          ${ProgressRing({ percent: classAvg, size: 68, stroke: 7, color: 'var(--accent-emerald)' })}
-          <div>
-            <h2 class="font-heading" style="font-size:1.3rem; font-weight:800;">Class 7B & 8A Mastery Overview</h2>
-            <p style="margin:2px 0 0; color:var(--ink-secondary);">Offline quiz data synced from ${students.length} active student headsets</p>
+      <div class="tactile-card tactile-card--warm row" style="justify-content:space-between;margin-bottom:20px;">
+        <div class="row" style="gap:16px;">${ProgressRing({ percent: overall, size: 72, stroke: 8 })}
+          <div><h2 class="font-heading" style="font-size:1.25rem;font-weight:800;">${escapeHtml(t.tProgressTitle)}</h2>
+          <p style="margin:2px 0 0;color:var(--ink-secondary);">${list.length} ${escapeHtml(t.tStudents)}</p></div></div>
+        <div class="row no-print">
+          <div class="segmented-control" role="group">
+            <button class="segmented-control__btn segmented-control__btn--accent ${!filter ? 'is-active' : ''}" data-cls="">${escapeHtml(t.allGrades)}</button>
+            ${myClasses.map((g) => `<button class="segmented-control__btn segmented-control__btn--accent ${filter === g ? 'is-active' : ''}" data-cls="${g}">${escapeHtml(classLbl(g))}</button>`).join('')}
           </div>
-        </div>
-        <div class="no-print" style="display:flex; flex-wrap:wrap; gap:10px;">
-          <button type="button" id="export-csv-btn" class="btn-tactile btn-tactile--emerald">
-            ⬇ Export Offline CSV
-          </button>
-          <button type="button" id="export-pdf-btn" class="btn-tactile btn-tactile--neutral">
-            🖨 Print / Save PDF
-          </button>
+          <button class="btn-tactile btn-tactile--emerald" id="csv-btn">⬇ ${escapeHtml(t.tCsv)}</button>
+          <button class="btn-tactile btn-tactile--neutral" id="print-btn">🖨 ${escapeHtml(t.tPrint)}</button>
         </div>
       </div>
 
-      <!-- Mastery Bar Chart + Weak Spots -->
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap:20px; margin-bottom:20px;">
-        <div class="tactile-card">
-          <h3 class="font-heading" style="font-size:1.15rem; font-weight:800; margin-bottom:14px;">📊 Chapter Mastery Breakdown</h3>
-          <div style="display:grid; gap:16px;">
-            ${chartBars
-              .map(
-                (b) => `
-              <div>
-                <div style="display:flex; justify-content:space-between; font-weight:700; margin-bottom:6px;">
-                  <span>${escapeHtml(b.label)}</span>
-                  <span>${b.val}%</span>
-                </div>
-                <div style="height:18px; background:var(--bg-surface-warm); border-radius:999px; border:1.5px solid var(--border-strong); overflow:hidden;">
-                  <div style="width:${b.val}%; height:100%; background:${b.color}; border-radius:999px;"></div>
-                </div>
-              </div>
-            `
-              )
-              .join('')}
-          </div>
-        </div>
-
-        <div style="display:grid; gap:14px;">
-          ${weakSpotCards}
-        </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:20px;margin-bottom:20px;">
+        <div class="tactile-card"><h3 class="font-heading" style="font-size:1.1rem;font-weight:800;margin-bottom:14px;">📊 ${escapeHtml(t.tTopicMastery)}</h3>
+          <div class="stack">${publishedTopics.map((x) => `<div><div class="row" style="justify-content:space-between;font-weight:700;margin-bottom:6px;"><span>${escapeHtml(tr(x.title, lang).split('–')[0].trim())}</span><span>${topicAvg(x.id, list)}%</span></div><div class="bar"><i style="width:${topicAvg(x.id, list)}%;background:${x.accentColor || '#15803D'}"></i></div></div>`).join('')}</div></div>
+        <div class="tactile-card" style="overflow-x:auto;"><h3 class="font-heading" style="font-size:1.1rem;font-weight:800;margin-bottom:10px;">📝 ${escapeHtml(t.tQuizPerf)}</h3>
+          <table class="data-table"><thead><tr><th>${escapeHtml(t.tTopic)}</th><th>${escapeHtml(t.tAttempts)}</th><th>${escapeHtml(t.tAvgScore)}</th><th>${escapeHtml(t.tPassRate)}</th></tr></thead><tbody>
+          ${quizRows.map((q) => `<tr><td>${escapeHtml(tr(q.x.title, lang).split('–')[0].trim())}</td><td>${q.n}</td><td>${q.avg ?? '—'}${q.avg != null ? '%' : ''}</td><td>${q.pass ?? '—'}${q.pass != null ? '%' : ''}</td></tr>`).join('')}</tbody></table>
+          <p class="muted" style="font-size:.8rem;margin:8px 0 0;">${escapeHtml(t.tAttemptsNote)}</p></div>
       </div>
 
-      <!-- Student Roster Mastery Table -->
-      <div class="tactile-card" style="overflow-x:auto;">
-        <h3 class="font-heading" style="font-size:1.15rem; font-weight:800; margin-bottom:12px;">📋 Individual Student Scores</h3>
-        <table style="width:100%; border-collapse:collapse; font-size:0.94rem;">
-          <thead>
-            <tr style="text-align:left; border-bottom:2px solid var(--border-strong); color:var(--ink-muted);">
-              <th style="padding:8px 10px;">Student Name</th>
-              <th style="padding:8px 10px;">Roll</th>
-              <th style="padding:8px 10px;">Heart</th>
-              <th style="padding:8px 10px;">Solar System</th>
-              <th style="padding:8px 10px;">Circuits</th>
-              <th style="padding:8px 10px;">Overall</th>
-            </tr>
-          </thead>
-          <tbody>${studentRows}</tbody>
-        </table>
-      </div>
-    `;
+      <div class="tactile-card" style="overflow-x:auto;margin-bottom:20px;"><h3 class="font-heading" style="font-size:1.1rem;font-weight:800;margin-bottom:10px;">📋 ${escapeHtml(t.tStudentScores)}</h3>
+        <table class="data-table"><thead><tr><th>${escapeHtml(t.tName)}</th><th>${escapeHtml(t.rollLabel)}</th><th>${escapeHtml(t.tClass)}</th>${publishedTopics.map((x) => `<th>${escapeHtml(tr(x.title, lang).split('–')[0].trim())}</th>`).join('')}<th>${escapeHtml(t.tOverall)}</th><th>${escapeHtml(t.tLastActive)}</th></tr></thead><tbody>
+        ${list.map(({ s, p }) => { const o = overallMastery(p, ids); return `<tr><td><strong>${escapeHtml(s.name)}</strong></td><td>#${s.roll}</td><td>${escapeHtml(classLbl(s.grade))}</td>${publishedTopics.map((x) => `<td>${p.mastery[x.id] ?? 0}%</td>`).join('')}<td><span class="pill-badge ${o >= 75 ? 'pill-badge--emerald' : 'pill-badge--amber'}">${o}%</span></td><td>${escapeHtml(ago(p.lastActive, t))}</td></tr>`; }).join('')}</tbody></table>
+        <p class="muted" style="font-size:.8rem;margin:8px 0 0;">${escapeHtml(t.tSeedNote)}</p></div>
+      <h3 class="font-heading section-title">💡 ${escapeHtml(t.tInsights)} <span class="pill-badge pill-badge--neutral">${escapeHtml(t.tSample)}</span></h3>
+      <div class="stack">${weak}</div>`;
   };
 
-  const render = () => {
-    container.innerHTML = `
-      <section class="container-app">
-        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; margin-bottom:20px;">
-          <div>
-            <h1 class="font-heading" style="font-size: clamp(1.5rem, 3vw, 2rem); font-weight:800;">
-              ${escapeHtml(t.teacherTitle)}
-            </h1>
-          </div>
-          <div class="segmented-control no-print" role="tablist">
-            <button type="button" class="segmented-control__btn segmented-control__btn--accent teacher-tab-btn ${activeTab === 'hotspot' ? 'is-active' : ''}" data-tab="hotspot">
-              📡 ${escapeHtml(t.hotspotTab)}
-            </button>
-            <button type="button" class="segmented-control__btn segmented-control__btn--accent teacher-tab-btn ${activeTab === 'insights' ? 'is-active' : ''}" data-tab="insights">
-              📈 ${escapeHtml(t.insightsTab)}
-            </button>
-          </div>
-        </div>
+  /* ---------------- Classroom ---------------- */
+  const classroomTab = () => `
+    <div class="tactile-card tactile-card--warm" style="margin-bottom:20px;">
+      <div class="row" style="justify-content:space-between;">
+        <div>${OfflinePill({ label: t.tDemoSync, variant: 'amber' })}
+          <h2 class="font-heading" style="font-size:1.3rem;font-weight:800;margin-top:10px;">${escapeHtml(t.tSync)}</h2>
+          <p id="sync-status" style="margin:4px 0 0;color:var(--ink-secondary);font-weight:600;">${escapeHtml(ctx.broadcastStatus || t.tSyncReady)}</p></div>
+        <div class="row">
+          <select id="push-topic" class="select-tactile" style="width:auto;min-height:60px;" aria-label="${escapeHtml(t.tTopic)}">${publishedTopics.map((x) => `<option value="${escapeHtml(x.id)}">${escapeHtml(tr(x.title, lang).split('–')[0].trim())} (${x.sizeMb})</option>`).join('')}</select>
+          <button class="btn-tactile btn-tactile--primary" id="push-btn">📡 ${escapeHtml(t.tPush)}</button>
+          <button class="btn-tactile btn-tactile--neutral" id="focus-btn">🔒 ${escapeHtml(t.tFocus)}</button>
+        </div></div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:20px;">
+      <div class="tactile-card"><h3 class="font-heading" style="font-size:1.1rem;font-weight:800;margin-bottom:10px;">📣 ${escapeHtml(t.tActivities)}</h3>
+        ${content.activities.length ? content.activities.map((a) => `<div class="banner" style="margin-bottom:10px;"><div><strong>${escapeHtml(classLbl(a.grade))}</strong><div>${escapeHtml(topicName(a.topicId))}</div></div><button class="btn-tactile btn-tactile--neutral" style="min-height:52px;" data-clear="${a.grade}">✕ ${escapeHtml(t.tClear)}</button></div>`).join('') : `<p class="muted">${escapeHtml(t.tNoActivity)}</p>`}
+        <p class="muted" style="font-size:.85rem;">${escapeHtml(t.tActivityHelp)}</p></div>
+      <div class="tactile-card" style="overflow-x:auto;"><h3 class="font-heading" style="font-size:1.1rem;font-weight:800;margin-bottom:10px;">📱 ${escapeHtml(t.tRoster)}</h3>
+        <table class="data-table"><thead><tr><th>${escapeHtml(t.tName)}</th><th>${escapeHtml(t.tClass)}</th><th>${escapeHtml(t.tDevice)}</th><th>${escapeHtml(t.tCurrent)}</th><th>${escapeHtml(t.tLastActive)}</th></tr></thead><tbody>
+        ${rows.map(({ s, p }) => `<tr><td><strong>${escapeHtml(s.name)}</strong> <span class="muted">#${s.roll}</span></td><td>${escapeHtml(classLbl(s.grade))}</td><td>${escapeHtml(p.device)}</td><td>${p.activeTopicId ? escapeHtml(topicName(p.activeTopicId).split('–')[0].trim()) : '—'}</td><td>${escapeHtml(ago(p.lastActive, t))}</td></tr>`).join('')}</tbody></table></div>
+    </div>`;
 
-        ${activeTab === 'hotspot' ? renderHotspotTab() : renderInsightsTab()}
-      </section>
-    `;
+  const labels = { overview: t.tabOverview, content: t.tabContent, progress: t.tabProgress, classroom: t.tabClassroom };
+  const icons = { overview: '🏠', content: '📚', progress: '📈', classroom: '📡' };
+  container.innerHTML = `
+    <section class="container-app page-enter">
+      <div class="row" style="justify-content:space-between;margin-bottom:16px;">
+        <div><h1 class="font-heading" style="font-size:clamp(1.5rem,3vw,2.1rem);font-weight:800;">📋 ${escapeHtml(t.teacherTitle)}</h1>
+          <p style="margin:2px 0 0;color:var(--ink-secondary);">${escapeHtml(t.dashWelcome)}, ${escapeHtml(user.name)} · ${escapeHtml(user.title || '')}</p></div>
+      </div>
+      <div class="tabs no-print" role="tablist">${TABS.map((x) => `<button class="tab-btn ${x === tab ? 'is-active' : ''}" role="tab" aria-selected="${x === tab}" data-tab="${x}">${icons[x]} ${escapeHtml(labels[x])}</button>`).join('')}</div>
+      ${tab === 'overview' ? overview() : tab === 'content' ? contentTab() : tab === 'progress' ? progressTab() : classroomTab()}
+    </section>`;
 
-    container.querySelectorAll('.teacher-tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        activeTab = btn.dataset.tab;
-        actions.setTeacherTab(activeTab);
-        render();
-      });
-    });
-
-    container.querySelector('#push-pack-btn')?.addEventListener('click', () => {
-      broadcastStatus = '✅ Broadcasted "Human Heart (14 MB)" to 24 student phones over local Wi-Fi!';
-      actions.setBroadcastStatus(broadcastStatus);
-      render();
-    });
-
-    container.querySelector('#lock-vr-btn')?.addEventListener('click', () => {
-      broadcastStatus = '🔒 All 24 connected headsets focused on active 3D Science Lab.';
-      actions.setBroadcastStatus(broadcastStatus);
-      render();
-    });
-
-    container.querySelector('#ai-gen-form')?.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const topic = container.querySelector('#gen-topic').value.trim() || 'Photosynthesis';
-      const grade = Number(container.querySelector('#gen-grade').value);
-      const subject = container.querySelector('#gen-subject').value;
-
-      generatedLesson = {
-        id: `custom-${Date.now()}`,
-        grade,
-        subject: { en: subject, mr: subject, hi: subject },
-        sizeMb: '9 MB',
-        durationMin: 6,
-        accentColor: '#15803D',
-        badgeType: 'emerald',
-        offlineReady: true,
-        mastery: 0,
-        xpReward: 100,
-        title: { en: topic, mr: topic, hi: topic },
-        subtitle: {
-          en: `AI-generated 3D offline lesson on ${topic} for Grade ${grade}.`,
-          mr: `इयत्ता ${grade} वी साठी ${topic} वर आधारित ३डी ऑफलाइन धडा.`,
-          hi: `कक्षा ${grade} के लिए ${topic} पर आधारित 3D ऑफ़लाइन पाठ।`,
-        },
-        hotspots: [
-          {
-            id: 'hp-1',
-            x: 35,
-            y: 45,
-            label: { en: `${topic} Core`, mr: `${topic} मुख्य भाग`, hi: `${topic} मुख्य भाग` },
-            fact: {
-              en: `Key structure and process inside ${topic}.`,
-              mr: `${topic} मधील मुख्य रचना आणि प्रक्रिया.`,
-              hi: `${topic} की मुख्य संरचना और प्रक्रिया।`,
-            },
-          },
-          {
-            id: 'hp-2',
-            x: 65,
-            y: 55,
-            label: { en: 'Energy Exchange', mr: 'ऊर्जा देवाणघेवाण', hi: 'ऊर्जा विनिमय' },
-            fact: {
-              en: 'Observe how matter and energy transform in this system.',
-              mr: 'या प्रणालीमध्ये ऊर्जा कशी रूपांतरित होते ते पहा.',
-              hi: 'देखें कि इस प्रणाली में ऊर्जा कैसे रूपांतरित होती है।',
-            },
-          },
-        ],
-        quiz: [
-          {
-            concept: topic,
-            question: { en: `Which factor is essential for ${topic}?`, mr: `${topic} साठी कोणता घटक आवश्यक आहे?`, hi: `${topic} के लिए कौन-सा घटक आवश्यक है?` },
-            options: { en: ['Sunlight & Matter', 'Plastic', 'Vacuum'], mr: ['सूर्यप्रकाश आणि घटक', 'प्लास्टिक', 'पोकळी'], hi: ['सूर्य का प्रकाश और तत्व', 'प्लास्टिक', 'निर्वात'] },
-            correctIndex: 0,
-          },
-          {
-            concept: topic,
-            question: { en: `What is the main outcome of ${topic}?`, mr: `${topic} चा मुख्य परिणाम काय आहे?`, hi: `${topic} का मुख्य परिणाम क्या है?` },
-            options: { en: ['Useful energy/product', 'No change', 'Freezing'], mr: ['उपयुक्त ऊर्जा/उत्पादन', 'काहीच बदल नाही', 'गोठणे'], hi: ['उपयोगी ऊर्जा/उत्पाद', 'कोई बदलाव नहीं', 'जमना'] },
-            correctIndex: 0,
-          },
-          {
-            concept: topic,
-            question: { en: `Where does ${topic} primarily occur?`, mr: `${topic} प्रामुख्याने कोठे घडते?`, hi: `${topic} मुख्य रूप से कहाँ होता है?` },
-            options: { en: ['Active cells/system', 'Empty space', 'Stone'], mr: ['सक्रिय पेशी/प्रणाली', 'रिकामी जागा', 'दगड'], hi: ['सक्रिय कोशिका/प्रणाली', 'खाली स्थान', 'पत्थर'] },
-            correctIndex: 0,
-          },
-          {
-            concept: topic,
-            question: { en: `Why is ${topic} important in Grade ${grade} Science?`, mr: `विज्ञानात ${topic} का महत्त्वाचे आहे?`, hi: `विज्ञान में ${topic} क्यों महत्वपूर्ण है?` },
-            options: { en: ['Explains natural balance', 'Only for decoration', 'Not used in nature'], mr: ['निसर्गाचा समतोल समजतो', 'फक्त सजावटीसाठी', 'निसर्गात वापर नाही'], hi: ['प्रकृति का संतुलन समझाता है', 'केवल सजावट के लिए', 'प्रकृति में उपयोग नहीं'] },
-            correctIndex: 0,
-          },
-          {
-            concept: topic,
-            question: { en: `How can we observe ${topic} safely?`, mr: `${topic} चा सुरक्षित अभ्यास कसा करावा?`, hi: `${topic} का सुरक्षित अवलोकन कैसे करें?` },
-            options: { en: ['Interactive 3D Lab', 'Guessing blindly', 'Skipping steps'], mr: ['३डी विज्ञान लॅबद्वारे', 'अंदाजे', 'पायऱ्या सोडून'], hi: ['3D विज्ञान लैब द्वारा', 'बिना देखे अनुमान', 'चरण छोड़कर'] },
-            correctIndex: 0,
-          },
-        ],
-      };
-      actions.setGeneratedLesson(generatedLesson);
-      render();
-    });
-
-    container.querySelector('#publish-lesson-btn')?.addEventListener('click', () => {
-      if (generatedLesson) {
-        actions.publishGeneratedLesson(generatedLesson);
-        broadcastStatus = `📡 Published "${generatedLesson.title.en}" to Student Library!`;
-        generatedLesson = null;
-        render();
-      }
-    });
-
-    container.querySelector('#export-csv-btn')?.addEventListener('click', () => {
-      downloadCsv(students);
-    });
-
-    container.querySelector('#export-pdf-btn')?.addEventListener('click', () => {
-      window.print();
-    });
-  };
-
-  render();
+  /* ---------------- events ---------------- */
+  container.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => go(b.dataset.tab)));
+  container.querySelectorAll('[data-cls]').forEach((b) => b.addEventListener('click', () => actions.navigate(`/teacher/progress${b.dataset.cls ? `?cls=${b.dataset.cls}` : ''}`)));
+  container.querySelectorAll('[data-publish]').forEach((i) => i.addEventListener('change', () => actions.setPublished(i.dataset.publish, i.checked)));
+  container.querySelectorAll('[data-assign]').forEach((b) => b.addEventListener('click', () => {
+    const grade = Number(container.querySelector(`[data-assign-class="${b.dataset.assign}"]`).value);
+    actions.assignActivity(b.dataset.assign, grade);
+  }));
+  container.querySelectorAll('[data-clear]').forEach((b) => b.addEventListener('click', () => actions.clearActivity(Number(b.dataset.clear))));
+  container.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => actions.removeLesson(b.dataset.remove)));
+  container.querySelector('#csv-btn')?.addEventListener('click', () => downloadCsv(filteredRows, publishedTopics));
+  container.querySelector('#print-btn')?.addEventListener('click', () => window.print());
+  container.querySelector('#push-btn')?.addEventListener('click', () => {
+    const id = container.querySelector('#push-topic').value;
+    actions.setBroadcast(`✅ ${t.tPushedDemo.replace('{topic}', topicName(id)).replace('{n}', myStudents.length)}`);
+  });
+  container.querySelector('#focus-btn')?.addEventListener('click', () => actions.setBroadcast(`🔒 ${t.tFocusedDemo.replace('{n}', myStudents.length)}`));
+  container.querySelector('#gen-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    actions.generateLesson(container.querySelector('#gen-topic').value.trim() || 'Photosynthesis', Number(container.querySelector('#gen-grade').value), container.querySelector('#gen-subject').value);
+  });
+  container.querySelector('#publish-lesson')?.addEventListener('click', () => actions.publishGenerated());
 }

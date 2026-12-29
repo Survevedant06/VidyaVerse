@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_PDF = ROOT / "REFERENCE.pdf"
 
 EDGE_PATHS = [
+    "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -112,7 +113,7 @@ HTML_CONTENT = """<!DOCTYPE html>
   <div class="banner">
     <h1>VidyaVerse — Master Project &amp; AI Agent Reference</h1>
     <div class="meta">
-      Last Updated: 2026-12-12 | Stack: Vanilla HTML/CSS/ES Modules (No Build Step) | Local Server: <code>http://localhost:8765</code> (via <code>start_vidyaverse.bat</code>)
+      Last Updated: 2026-12-27 | Stack: Vanilla HTML/CSS/ES Modules (No Build Step) | Local Server: <code>http://localhost:8765</code> (via <code>start_vidyaverse.bat</code>)
     </div>
     <div style="margin-top:8px;">
       <span class="pill pill-rule">AI AGENT PROTOCOL</span>
@@ -140,22 +141,32 @@ HTML_CONTENT = """<!DOCTYPE html>
       <tr><th style="width:28%;">File Path</th><th>Responsibility &amp; Key Exports</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>index.html</code></td><td>Main app shell, sticky header with Mode Switcher (Student App / Teacher Tablet), Language Bar (EN / मराठी / हिंदी), and central reactive <code>state</code> + <code>actions</code>.</td></tr>
-      <tr><td><code>design-system/tokens.css</code></td><td>All CSS variables, tactile button/card/input/select styles (custom SVG chevron on <code>.select-tactile</code>), <code>&gt;= 60px</code> touch targets, print stylesheet.</td></tr>
-      <tr><td><code>design-system/components.js</code></td><td>Reusable UI helpers: <code>escapeHtml</code>, <code>TactileCard</code>, <code>OfflinePill</code>, <code>ProgressRing</code>, <code>QuizModal</code>.</td></tr>
-      <tr><td><code>data/curriculum.js</code></td><td><code>GRADE_OPTIONS</code> (5–10), <code>GRADE_LABELS</code> &amp; <code>getGradeLabel()</code> (EN/MR/HI), <code>UI_TEXT</code>, <code>INITIAL_CHAPTERS</code> (Human Heart, Solar System, Electric Circuits with 3D hotspots &amp; 5-Q quizzes), <code>CLASSROOM_STUDENTS</code>, <code>WEAK_SPOTS</code>.</td></tr>
-      <tr><td><code>screens/student-onboarding.js</code></td><td>Role quick-switch, Name/Roll No inputs, localized Class 5th–10th tactile dropdown (default Class 8th), and 1-tap Demo login.</td></tr>
-      <tr><td><code>screens/vidya-content.js</code></td><td>Student profile &amp; XP banner (<code>Name • Class X</code>), grade filter pills (all pre-loaded chapters remain visible by default), offline-ready chapter cards with mastery rings.</td></tr>
-      <tr><td><code>screens/vidya-view.js</code></td><td>Landscape split-screen VR alignment guide with interactive IPD lens spacing slider (<code>56mm–72mm</code>) and cardboard readiness checklist.</td></tr>
-      <tr><td><code>screens/vidya-learn-vr.js</code></td><td>Warm 3D Science Lab dome, Stereoscopic 2-Eye / Single-Screen toggle, 360° pan/drag, animated SVG models, <strong>2-sec hands-free gaze reticle</strong>, and <strong>5-question gaze quiz</strong> that updates XP &amp; mastery.</td></tr>
-      <tr><td><code>screens/teacher-hub.js</code></td><td><strong>VidyaTeacher:</strong> Hotspot device roster, broadcast controls, AI Syllabus Lesson Generator (Class 5th–10th, publishes to student library). <strong>VidyaInsights:</strong> Mastery bars, weak-spot breakdown, live student table, CSV download &amp; Print/PDF export.</td></tr>
-      <tr><td><code>start_vidyaverse.bat</code></td><td>1-click Windows launcher: checks port <code>8765</code>, starts <code>python -m http.server 8765</code>, opens <code>http://localhost:8765</code>.</td></tr>
-      <tr><td><code>scripts/build_reference_pdf.py</code></td><td>Generates this <code>REFERENCE.pdf</code>. Update and re-run after every completed task.</td></tr>
+      <tr><td><code>index.html + app.js</code></td><td>Slim shell (header: Back/Home, language, user chip, Logout) and <code>app.js</code>: session check, <strong>role-guarded hash router</strong>, shared <code>ctx</code> passed to every screen, all <code>actions</code>, toasts, service-worker registration.</td></tr>
+      <tr><td><code>core/auth.js, crypto.js</code></td><td><strong>Only place that verifies users</strong> (swap for a backend here). PBKDF2-HMAC-SHA256 (10k iter, per-user salt; WebCrypto with identical pure-JS fallback for plain-http LAN), constant-time compare, 5-fail/30 s lockout, 12 h session.</td></tr>
+      <tr><td><code>core/store.js, progress.js, content-state.js</code></td><td>localStorage wrapper (memory fallback). Per-student record: mastery, XP (improvement-only), quiz attempts, explored hotspots, <strong>activeTopicId</strong>. Teacher state: hidden topics, custom lessons, class activities.</td></tr>
+      <tr><td><code>core/router.js, speech.js</code></td><td>Hash parse/match helpers. Narration: bundled clip (<code>hotspot.audio[lang]</code>) else Web Speech (en-IN/mr-IN/hi-IN); never reads mr/hi with an English voice.</td></tr>
+      <tr><td><code>data/accounts.js, demo-credentials.js</code></td><td>Hashed demo accounts (6 students, 2 teachers) generated by <code>node scripts/make-accounts.mjs</code>. <code>demo-credentials.js</code> = plaintext helper for the login page: <strong>delete + set DEMO_MODE=false before real use</strong>.</td></tr>
+      <tr><td><code>data/curriculum.js, syllabus.js, i18n.js</code></td><td>Topics (hotspots, quizzes) · Subject→Class→Chapter→Topic structure + trilingual titles/intros + <code>assets{poster,vrVideo,model}</code> slots · merged UI strings (English fallback for missing keys).</td></tr>
+      <tr><td><code>design-system/tokens.css, app.css</code></td><td>Tokens + all app styles; fonts bundled in <code>assets/fonts</code> (no CDN).</td></tr>
+      <tr><td><code>design-system/components.js, widgets.js, scenes.js</code></td><td>Cards/pills/rings · stepper + login art · <code>stageScene</code> (interactive light SVG, thumbnails), <code>mountStage</code> (heart rate / orbit pause+planets / circuit switch), <code>vrScene</code> (dark dome).</td></tr>
+      <tr><td><code>screens/login.js</code></td><td>Two illustrated cards (Student / Teacher), per-role error messages, wrong-role detection, demo-account helper.</td></tr>
+      <tr><td><code>screens/student-dashboard.js</code></td><td>Welcome, profile/class, XP, 3 module cards (VidyaContent / VidyaView / VidyaLearn VR), progress ring + per-topic bars, teacher-assigned activity banner.</td></tr>
+      <tr><td><code>screens/vidya-content.js</code></td><td>Subject picker → Science → Class → Chapter → topic cards (thumbnail, intro, class, time). <strong>Select = save ACTIVE TOPIC + open VidyaView.</strong></td></tr>
+      <tr><td><code>screens/vidya-view.js</code></td><td>Active topic's large interactive illustration (or <code>&lt;video&gt;</code> when <code>assets.vrVideo</code> set), click → VR, intro, Continue / headset buttons, collapsible Cardboard IPD calibration.</td></tr>
+      <tr><td><code>screens/vidya-learn-vr.js</code></td><td>Dome with hotspot pins, parts list, narration (Listen / Auto-read), stereo toggle, drag/gaze (2 s), 5-Q quiz → mastery/XP. Returns a cleanup function (no leaked listeners/timers).</td></tr>
+      <tr><td><code>screens/teacher-hub.js</code></td><td>4 tabs: Overview · Syllabus &amp; Content (publish/hide, assign activity, draft-lesson builder) · Student Progress (mastery, quiz performance, CSV, print) · Classroom (simulated hotspot sync, activities, roster).</td></tr>
+      <tr><td><code>sw.js, manifest.webmanifest</code></td><td>Network-first service worker with cache fallback → works offline after first load (bump <code>CACHE</code> when shipping).</td></tr>
     </tbody>
   </table>
 
   <h2>3. Work Completed So Far (Verified)</h2>
   <ul>
+    <li><span class="pill pill-done">DONE</span> Login + role-based auth: individual hashed credentials, student/teacher separation, route guards, lockout, sessions, Back/Home/Logout.</li>
+    <li><span class="pill pill-done">DONE</span> Connected student journey: Dashboard → VidyaContent → Science → chapters/topics → ACTIVE TOPIC → VidyaView → VR → quiz (persisted across reloads).</li>
+    <li><span class="pill pill-done">DONE</span> Topic-specific interactive illustrations (clearly labelled as illustrations, not 3D) with asset slots for real models / VR video.</li>
+    <li><span class="pill pill-done">DONE</span> VR: narration, parts list, XP-farming fix, leak fixes, placeholder dome for teacher lessons, mobile-friendly info card.</li>
+    <li><span class="pill pill-done">DONE</span> Teacher Dashboard (4 tabs) wired to real student progress, publish/hide topics, class activities.</li>
+    <li><span class="pill pill-done">DONE</span> Offline: bundled fonts + service worker + manifest. Verified with a 69-check Playwright run (both journeys, guards, mr/hi, 360 px).</li>
     <li><span class="pill pill-done">DONE</span> <strong>Design System &amp; Tactile Components:</strong> Warm ivory/marigold/emerald tokens, 60px+ touch targets, Devanagari typography, reusable card/pill/ring/modal components.</li>
     <li><span class="pill pill-done">DONE</span> <strong>Multilingual Curriculum (EN / मराठी / हिंदी):</strong> Full UI translations + 3 interactive chapters (Human Heart, Solar System, Electric Circuits) with hotspots and 5-question quizzes.</li>
     <li><span class="pill pill-done">DONE</span> <strong>5 Connected Frontend Modules:</strong> Student Onboarding, VidyaContent, VidyaView (IPD calibration), VidyaLearn VR (2-sec gaze reticle + 5-Q quiz), and VidyaTeacher + VidyaInsights (CSV/PDF export).</li>
@@ -170,31 +181,12 @@ HTML_CONTENT = """<!DOCTYPE html>
       <tr><th style="width:12%;">Priority</th><th style="width:28%;">Workstream</th><th>Exact Scope &amp; Files to Touch</th></tr>
     </thead>
     <tbody>
-      <tr>
-        <td><span class="pill pill-todo">P1</span></td>
-        <td><strong>True Offline PWA &amp; Local Persistence</strong></td>
-        <td>Add <code>sw.js</code> (Service Worker) + <code>manifest.json</code> and persist <code>state</code> (student profile, XP, mastery, AI-generated chapters) in <code>localStorage</code> / <code>IndexedDB</code> via <code>index.html</code> so reloads and offline phone launches retain progress.</td>
-      </tr>
-      <tr>
-        <td><span class="pill pill-todo">P1</span></td>
-        <td><strong>Mobile Gyroscope / WebXR Head-Tracking</strong></td>
-        <td>Enhance <code>screens/vidya-learn-vr.js</code> to read <code>DeviceOrientationEvent</code> (beta/gamma) with permission prompt on mobile Chrome so Cardboard VR head movement pans the 360° dome naturally alongside mouse/touch drag.</td>
-      </tr>
-      <tr>
-        <td><span class="pill pill-todo">P2</span></td>
-        <td><strong>Multilingual Voice / TTS Narration</strong></td>
-        <td>Add Web Speech API (<code>speechSynthesis</code> for <code>en-IN</code>, <code>mr-IN</code>, <code>hi-IN</code>) or pre-bundled audio clips in <code>screens/vidya-learn-vr.js</code> so 2-second gaze on a hotspot reads the fact aloud in the student's selected language.</td>
-      </tr>
-      <tr>
-        <td><span class="pill pill-todo">P2</span></td>
-        <td><strong>Class 5th, 6th, 9th &amp; 10th Chapters</strong></td>
-        <td>Expand <code>INITIAL_CHAPTERS</code> in <code>data/curriculum.js</code> and add matching SVG/3D scenes in <code>screens/vidya-learn-vr.js</code> (e.g., Class 5th Water Cycle, Class 6th Plant Cell, Class 9th Atom Structure, Class 10th Human Eye).</td>
-      </tr>
-      <tr>
-        <td><span class="pill pill-todo">P3</span></td>
-        <td><strong>Local Hotspot Sync &amp; AI Backend</strong></td>
-        <td>Replace simulated hotspot broadcast and template AI generator in <code>screens/teacher-hub.js</code> with a lightweight local Node/Python WebSocket server on the teacher's laptop/tablet for real multi-device classroom sync.</td>
-      </tr>
+      <tr><td>P0</td><td>Real backend auth</td><td>Replace <code>core/auth.js</code> (+ progress/content-state) with API calls; server-side hashing, tokens, per-endpoint role checks. Delete demo-credentials.</td></tr>
+      <tr><td>P1</td><td>Real 3D / VR assets</td><td>Fill <code>TOPIC_META[...].assets</code> in <code>data/syllabus.js</code> (poster, vrVideo, model); add a model viewer for <code>assets.model</code> in <code>vidya-view.js</code>.</td></tr>
+      <tr><td>P1</td><td>Bundled narration audio</td><td>Add <code>audio:{en,mr,hi}</code> clips to hotspots (offline devices often lack mr-IN voices).</td></tr>
+      <tr><td>P1</td><td>Gyroscope / WebXR</td><td>DeviceOrientation head-tracking in <code>vidya-learn-vr.js</code>.</td></tr>
+      <tr><td>P2</td><td>More subjects / classes</td><td>Add topics to <code>INITIAL_CHAPTERS</code> + <code>TOPIC_META</code> + SUBJECTS entry; scene art in <code>scenes.js</code>.</td></tr>
+      <tr><td>P2</td><td>Real classroom sync + lesson generator</td><td>Local WebSocket server for the simulated hotspot sync; replace <code>data/lesson-template.js</code>.</td></tr>
     </tbody>
   </table>
 
@@ -222,7 +214,7 @@ def build_pdf():
     try:
         cmd = [
             edge_exe,
-            "--headless",
+            "--headless", "--no-sandbox",
             "--disable-gpu",
             "--no-pdf-header-footer",
             f"--print-to-pdf={OUTPUT_PDF}",
